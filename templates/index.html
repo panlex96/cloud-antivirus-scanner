@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Escáner de Firmas en la Nube</title>
+    <style>
+        body { font-family: sans-serif; max-width: 600px; margin: 50px auto; padding: 20px; background-color: #f4f7f6; }
+        h1 { color: #333; text-align: center; }
+        .container { background: #fff; padding: 30px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        input[type="file"] { margin: 15px 0; padding: 10px; border: 1px solid #ccc; border-radius: 4px; display: block; width: 100%; box-sizing: border-box; }
+        button { background-color: #007bff; color: white; padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; width: 100%; font-size: 16px; }
+        button:hover { background-color: #0056b3; }
+        #status-message { margin-top: 20px; padding: 15px; border-radius: 4px; font-weight: bold; text-align: center; }
+        /* Estilos para los resultados */
+        .infected { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .clean { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background-color: #fff3cd; color: #856404; border: 1px solid #ffeeba; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Escáner de Archivos por Firma</h1>
+        <p>Selecciona un archivo (máximo 10 MB) para calcular su hash y compararlo con nuestra base de datos de firmas.</p>
+
+        <input type="file" id="fileInput" name="file" required>
+        <button onclick="uploadFile()">Escanear Archivo</button>
+
+        <div id="status-message">Esperando archivo...</div>
+    </div>
+
+    <script>
+        async function uploadFile() {
+            const fileInput = document.getElementById('fileInput');
+            const statusDiv = document.getElementById('status-message');
+            const file = fileInput.files[0];
+
+            // 1. Validación de archivo
+            if (!file) {
+                statusDiv.className = 'error';
+                statusDiv.textContent = 'Por favor, selecciona un archivo primero.';
+                return;
+            }
+
+            // 2. Mostrar estado de carga
+            statusDiv.className = '';
+            statusDiv.textContent = `⌛ Subiendo y escaneando "${file.name}"...`;
+
+            // 3. Preparar los datos para enviar a Flask
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                // 4. Enviar la petición POST al backend /scan
+                const response = await fetch('/scan', {
+                    method: 'POST',
+                    body: formData 
+                });
+
+                // 5. Analizar la respuesta JSON del servidor
+                const data = await response.json();
+
+                // 6. Mostrar el resultado
+                if (data.status === 'infected') {
+                    statusDiv.className = 'infected';
+                    statusDiv.innerHTML = `🚨 **¡MALWARE DETECTADO!** 🚨<br>
+                                            Firma: **${data.malware_name}**<br>
+                                            Hash SHA-256: <code>${data.hash}</code>`;
+                } else if (data.status === 'clean') {
+                    statusDiv.className = 'clean';
+                    statusDiv.innerHTML = `✅ **Archivo limpio.**<br>
+                                            No se encontraron firmas conocidas.<br>
+                                            Hash SHA-256: <code>${data.hash}</code>`;
+                } else {
+                    // Manejo de errores (ej. archivo muy grande, error interno)
+                    statusDiv.className = 'error';
+                    statusDiv.textContent = `Error del servidor: ${data.message}`;
+                }
+
+            } catch (error) {
+                console.error('Error de red o servidor:', error);
+                statusDiv.className = 'error';
+                statusDiv.textContent = '❌ Error al conectar con el servidor. Inténtalo de nuevo.';
+            }
+        }
+    </script>
+</body>
+</html>
